@@ -14,7 +14,7 @@ from ..config import settings
 from ..schemas import FilmResult
 
 TMDB_BASE = "https://api.themoviedb.org/3"
-IMAGE_BASE = "https://image.tmdb.org/t/p/w500"
+IMAGE_BASE = "https://image.tmdb.org/t/p/w780"
 
 
 class TmdbNotConfigured(Exception):
