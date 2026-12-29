@@ -147,7 +147,10 @@
     .player-box { width: min(960px, 100%); }
     .player-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; color: var(--text); }
     .player-close { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: .3rem .7rem; cursor: pointer; }
-    .player iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; border-radius: 10px; }
+    .player video { width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; border-radius: 10px; }
+    .player-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .6rem; color: var(--muted); font-size: .85rem; }
+    .player-bar select { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: .3rem .5rem; }
+    .player-msg { color: var(--muted); min-height: 1.2em; }
     a.nodl:hover { color: var(--text); text-decoration: underline; }
     footer { border-top: 1px solid var(--border); padding: 1rem 0 1.5rem; color: var(--muted); font-size: .82rem; }
     @media (max-width: 560px) {
@@ -202,7 +205,12 @@
         <strong id="player-title"></strong>
         <button type="button" class="player-close" id="player-close">Fermer</button>
       </div>
-      <iframe id="player-frame" src="about:blank" allow="autoplay; fullscreen" allowfullscreen title="Lecteur"></iframe>
+      <video id="player-video" controls playsinline preload="metadata"></video>
+      <div class="player-bar">
+        <label for="player-quality">Qualité :</label>
+        <select id="player-quality"></select>
+        <span id="player-msg" class="player-msg"></span>
+      </div>
     </div>
   </div>
 
@@ -240,7 +248,7 @@
         var archiveId = String(film.id).replace(/^archive:/, '');
         var canPlay = film.downloadable && film.source === 'archive';
         var playBtn = canPlay
-          ? '<button type="button" class="play" data-embed="' + esc(archiveId) + '" data-title="' + esc(film.title) + '">▶ Regarder</button>'
+          ? '<button type="button" class="play" data-watch="' + esc(archiveId) + '" data-title="' + esc(film.title) + '">▶ Regarder</button>'
           : '';
         if (film.downloadable) {
           action = '<div class="actions"><a class="dl" href="/api/download/' + encodeURIComponent(film.id) + '">Télécharger</a>' + playBtn + '</div>';
@@ -270,23 +278,66 @@
       }
 
       var player = document.getElementById('player');
-      var playerFrame = document.getElementById('player-frame');
+      var playerVideo = document.getElementById('player-video');
       var playerTitle = document.getElementById('player-title');
+      var qualitySelect = document.getElementById('player-quality');
+      var playerMsg = document.getElementById('player-msg');
+      var watchToken = 0;
 
-      function openPlayer(id, title) {
+      function setVersion(url) {
+        var resume = playerVideo.currentTime || 0;
+        var wasPaused = playerVideo.paused;
+        playerVideo.src = url;
+        playerVideo.addEventListener('loadedmetadata', function onMeta() {
+          playerVideo.removeEventListener('loadedmetadata', onMeta);
+          if (resume > 0) playerVideo.currentTime = resume;
+          if (!wasPaused) playerVideo.play().catch(function () {});
+        });
+      }
+
+      async function openPlayer(filmId, title) {
+        var token = ++watchToken;
         playerTitle.textContent = title;
-        playerFrame.src = 'https://archive.org/embed/' + encodeURIComponent(id);
+        qualitySelect.innerHTML = '';
+        qualitySelect.disabled = true;
+        playerMsg.textContent = 'Chargement des qualités…';
+        playerVideo.removeAttribute('src');
         player.hidden = false;
+        try {
+          var res = await fetch('/api/watch/' + encodeURIComponent(filmId));
+          var data = await res.json().catch(function () { return {}; });
+          if (token !== watchToken) return;
+          if (!res.ok) throw new Error(data.detail || ('Erreur HTTP ' + res.status));
+          data.versions.forEach(function (v) {
+            var opt = document.createElement('option');
+            opt.value = v.url;
+            opt.textContent = v.label;
+            qualitySelect.appendChild(opt);
+          });
+          qualitySelect.disabled = false;
+          playerMsg.textContent = '';
+          setVersion(data.versions[0].url);
+        } catch (err) {
+          if (token !== watchToken) return;
+          playerMsg.textContent = err.message || 'Lecture impossible.';
+        }
       }
 
       function closePlayer() {
+        watchToken++;
         player.hidden = true;
-        playerFrame.src = 'about:blank';
+        playerVideo.pause();
+        playerVideo.removeAttribute('src');
+        playerVideo.load();
       }
+
+      qualitySelect.addEventListener('change', function () {
+        setVersion(qualitySelect.value);
+      });
 
       grid.addEventListener('click', function (ev) {
         var btn = ev.target.closest('.play');
-        if (btn) openPlayer(btn.getAttribute('data-embed'), btn.getAttribute('data-title'));
+        if (btn) openPlayer(btn.getAttribute("data-watch"), btn.getAttribute('data-title'));
       });
       document.getElementById('player-close').addEventListener('click', closePlayer);
       player.addEventListener('click', function (ev) { if (ev.target === player) closePlayer(); });

@@ -238,3 +238,17 @@ def test_content_disposition_handles_unicode():
     assert header.startswith("attachment;")
     assert "filename*=UTF-8''" in header
     assert "%C3%89" in header
+
+
+def test_watch_versions_one_per_height_sorted():
+    files = [
+        {"name": "a.mp4", "height": "360", "size": "100"},
+        {"name": "a_hd.mp4", "height": "720", "size": "900"},
+        {"name": "b.mp4", "height": "720", "size": "50"},
+        {"name": "c.ogv", "height": "360", "size": "1"},
+        {"name": "d.mp4", "height": "", "size": "1"},
+        {"name": "e.mp4", "height": "1080", "size": "x"},
+    ]
+    versions = archive.watch_versions(files)
+    assert [v["label"] for v in versions] == ["1080p", "720p", "360p"]
+    assert versions[1]["file"] == "a_hd.mp4"

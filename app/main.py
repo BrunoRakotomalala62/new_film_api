@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from .config import settings
-from .routers import download, search
+from .routers import download, search, watch
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -50,6 +50,7 @@ app.add_middleware(
 
 app.include_router(search.router)
 app.include_router(download.router)
+app.include_router(watch.router)
 
 
 @app.get("/api/health", tags=["système"], summary="État du service")

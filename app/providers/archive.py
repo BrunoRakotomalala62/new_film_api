@@ -215,6 +215,61 @@ def _collections_of(metadata: dict[str, Any]) -> list[str]:
     return []
 
 
+async def _fetch_licensed_metadata(
+    client: httpx.AsyncClient, identifier: str
+) -> dict[str, Any]:
+    """Métadonnées d'un élément du catalogue libre, uniquement si les droits sont vérifiés."""
+    if not IDENTIFIER_RE.match(identifier) or ".." in identifier:
+        raise ArchiveNotFound("Identifiant invalide")
+    response = await client.get(f"{ARCHIVE_BASE}/metadata/{identifier}")
+    if response.status_code == 404:
+        raise ArchiveNotFound("Film introuvable dans le catalogue")
+    response.raise_for_status()
+    payload = response.json()
+    metadata = payload.get("metadata") or {}
+    if not metadata:
+        raise ArchiveNotFound("Film introuvable dans le catalogue")
+    if CATALOG_COLLECTION not in _collections_of(metadata):
+        raise ArchiveNotAllowed("Cet élément n'appartient pas au catalogue libre")
+    if verified_license(metadata.get("licenseurl")) is None:
+        raise ArchiveNotAllowed(
+            "Droits non vérifiés pour ce film (ni domaine public ni licence déclarée) : "
+            "lecture refusée"
+        )
+    return payload
+
+
+def _size_of(entry: dict[str, Any]) -> int:
+    try:
+        return int(entry.get("size") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def watch_versions(files: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Liste les versions MP4 lisibles dans le navigateur, une par hauteur, de la plus haute à la plus basse."""
+    by_height: dict[int, dict[str, Any]] = {}
+    for entry in files:
+        if not isinstance(entry, dict):
+            continue
+        name = str(entry.get("name") or "")
+        if not name.lower().endswith(".mp4"):
+            continue
+        try:
+            height = int(str(entry.get("height") or "0"))
+        except ValueError:
+            continue
+        if height < 144 or height > 2160:
+            continue
+        current = by_height.get(height)
+        if current is None or _size_of(entry) > _size_of(current):
+            by_height[height] = entry
+    return [
+        {"height": h, "label": f"{h}p", "file": by_height[h]["name"]}
+        for h in sorted(by_height, reverse=True)
+    ]
+
+
 async def resolve_download(client: httpx.AsyncClient, identifier: str) -> DownloadTarget:
     """Résout l'identifiant catalogue en fichier téléchargeable (URL construite côté serveur)."""
     if not IDENTIFIER_RE.match(identifier) or ".." in identifier:
