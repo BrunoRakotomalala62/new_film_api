@@ -132,6 +132,22 @@
     }
     .more:hover { border-color: var(--accent); }
     a.nodl { text-decoration: none; }
+    .actions { display: flex; flex-direction: column; gap: .4rem; margin-top: auto; }
+    .play {
+      display: block; border: 1px solid var(--accent); border-radius: 8px;
+      padding: .45rem .6rem; background: transparent; color: var(--text);
+      font-size: .85rem; font-weight: 700; text-align: center; cursor: pointer;
+    }
+    .play:hover { border-color: var(--accent); color: var(--accent); }
+    .player {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, .85);
+      display: flex; align-items: center; justify-content: center; z-index: 50; padding: 1rem;
+    }
+    .player[hidden] { display: none; }
+    .player-box { width: min(960px, 100%); }
+    .player-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; color: var(--text); }
+    .player-close { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: .3rem .7rem; cursor: pointer; }
+    .player iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; border-radius: 10px; }
     a.nodl:hover { color: var(--text); text-decoration: underline; }
     footer { border-top: 1px solid var(--border); padding: 1rem 0 1.5rem; color: var(--muted); font-size: .82rem; }
     @media (max-width: 560px) {
@@ -180,6 +196,16 @@
     </div>
   </footer>
 
+  <div id="player" class="player" hidden>
+    <div class="player-box">
+      <div class="player-top">
+        <strong id="player-title"></strong>
+        <button type="button" class="player-close" id="player-close">Fermer</button>
+      </div>
+      <iframe id="player-frame" src="about:blank" allow="autoplay; fullscreen" allowfullscreen title="Lecteur"></iframe>
+    </div>
+  </div>
+
   <noscript>
     <p class="wrap">Cette page de démonstration utilise JavaScript. L'API reste disponible : <code>GET /api/search?q=monstres</code></p>
   </noscript>
@@ -211,11 +237,16 @@
         card.className = 'card';
         var meta = film.year ? String(film.year) : 'Année inconnue';
         var action;
+        var archiveId = String(film.id).replace(/^archive:/, '');
+        var canPlay = film.downloadable && film.source === 'archive';
+        var playBtn = canPlay
+          ? '<button type="button" class="play" data-embed="' + esc(archiveId) + '" data-title="' + esc(film.title) + '">▶ Regarder</button>'
+          : '';
         if (film.downloadable) {
-          action = '<a class="dl" href="/api/download/' + encodeURIComponent(film.id) + '">Télécharger</a>';
+          action = '<div class="actions"><a class="dl" href="/api/download/' + encodeURIComponent(film.id) + '">Télécharger</a>' + playBtn + '</div>';
         } else if (film.page_url) {
           action = '<a class="nodl" href="' + esc(film.page_url) + '" target="_blank" rel="noopener">' +
-                   'Consultable, téléchargement non autorisé</a>';
+                   'Droits non vérifiés : voir la fiche</a>';
         } else {
           action = '<span class="nodl">Affiche seulement (pas de fichier)</span>';
         }
@@ -237,6 +268,29 @@
         }
         return card;
       }
+
+      var player = document.getElementById('player');
+      var playerFrame = document.getElementById('player-frame');
+      var playerTitle = document.getElementById('player-title');
+
+      function openPlayer(id, title) {
+        playerTitle.textContent = title;
+        playerFrame.src = 'https://archive.org/embed/' + encodeURIComponent(id);
+        player.hidden = false;
+      }
+
+      function closePlayer() {
+        player.hidden = true;
+        playerFrame.src = 'about:blank';
+      }
+
+      grid.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('.play');
+        if (btn) openPlayer(btn.getAttribute('data-embed'), btn.getAttribute('data-title'));
+      });
+      document.getElementById('player-close').addEventListener('click', closePlayer);
+      player.addEventListener('click', function (ev) { if (ev.target === player) closePlayer(); });
+      document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !player.hidden) closePlayer(); });
 
       function appendResults(results) {
         results.forEach(function (film) { grid.appendChild(cardFor(film)); });
